@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF to Excel Extractor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --blue: #2563EB;
+      --blue-light: #DBEAFE;
+      --blue-dark: #1D4ED8;
+      --green: #16A34A;
+      --green-light: #DCFCE7;
+      --red: #DC2626;
+      --red-light: #FEE2E2;
+      --gray: #64748B;
+      --gray-light: #F1F5F9;
+      --border: #E2E8F0;
+      --text: #1E293B;
+      --text-muted: #64748B;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #F8FAFC;
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--blue);
+      color: #fff;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 2px 8px rgba(37,99,235,.3);
+    }
+    header svg { flex-shrink: 0; }
+    header h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -.3px; }
+    header p  { font-size: .85rem; opacity: .85; margin-top: 2px; }
+
+    main { max-width: 960px; margin: 40px auto; padding: 0 24px 80px; }
+
+    /* ── Drop Zone ── */
+    #drop-zone {
+      border: 2.5px dashed var(--blue);
+      border-radius: 16px;
+      background: #fff;
+      padding: 56px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: background .15s, border-color .15s;
+      position: relative;
+    }
+    #drop-zone.drag-over { background: var(--blue-light); border-color: var(--blue-dark); }
+    #drop-zone .icon { font-size: 3rem; margin-bottom: 14px; }
+    #drop-zone h2 { font-size: 1.2rem; font-weight: 600; margin-bottom: 8px; }
+    #drop-zone p  { color: var(--text-muted); font-size: .9rem; }
+    #drop-zone input[type=file] { display: none; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 10px 22px; border-radius: 8px; border: none;
+      font-size: .92rem; font-weight: 600; cursor: pointer;
+      transition: background .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-success:hover { background: #15803D; }
+    .btn-outline { background: #fff; color: var(--blue); border: 1.5px solid var(--blue); }
+    .btn-outline:hover { background: var(--blue-light); }
+
+    #file-info {
+      display: none;
+      margin-top: 18px;
+      background: var(--blue-light);
+      border-radius: 10px;
+      padding: 14px 20px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #file-info .file-name { font-weight: 600; font-size: .95rem; }
+    #file-info .file-size { color: var(--text-muted); font-size: .82rem; margin-top: 2px; }
+
+    /* ── Progress ── */
+    #progress-section {
+      display: none;
+      margin-top: 28px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px 28px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+    }
+    .progress-bar-wrap {
+      background: var(--gray-light);
+      border-radius: 99px;
+      height: 10px;
+      margin: 14px 0 8px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--blue);
+      width: 0%;
+      transition: width .4s ease;
+    }
+    .progress-label { font-size: .85rem; color: var(--text-muted); }
+
+    /* ── Results ── */
+    #results-section { display: none; margin-top: 32px; }
+
+    .results-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 22px;
+    }
+    .results-header h2 { font-size: 1.2rem; font-weight: 700; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+      text-align: center;
+    }
+    .stat-card .num { font-size: 2rem; font-weight: 800; color: var(--blue); }
+    .stat-card .lbl { font-size: .8rem; color: var(--text-muted); margin-top: 3px; }
+
+    .tabs { display: flex; gap: 6px; border-bottom: 2px solid var(--border); margin-bottom: 20px; }
+    .tab {
+      padding: 9px 18px; font-size: .9rem; font-weight: 600;
+      cursor: pointer; border-radius: 8px 8px 0 0; border: none;
+      background: transparent; color: var(--text-muted);
+      transition: color .15s, background .15s;
+      position: relative; bottom: -2px; border-bottom: 2px solid transparent;
+    }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); background: var(--blue-light); }
+    .tab:hover:not(.active) { background: var(--gray-light); color: var(--text); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+      overflow: hidden;
+    }
+    .card-title {
+      padding: 14px 20px;
+      font-weight: 700;
+      font-size: .95rem;
+      background: var(--gray-light);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .data-table {
+      width: 100%; border-collapse: collapse;
+      font-size: .88rem;
+    }
+    .data-table th {
+      background: var(--blue); color: #fff;
+      padding: 10px 14px; text-align: left;
+      font-weight: 600; font-size: .82rem; text-transform: uppercase; letter-spacing: .4px;
+    }
+    .data-table td {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      word-break: break-word;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr:nth-child(even) td { background: #F8FAFC; }
+
+    .table-section { margin-bottom: 24px; }
+    .table-label {
+      font-size: .82rem; font-weight: 700; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: .5px;
+      padding: 10px 0 6px;
+    }
+
+    .text-page {
+      background: #fff; border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);
+      margin-bottom: 16px; overflow: hidden;
+    }
+    .text-page-header {
+      padding: 10px 16px; background: var(--gray-light);
+      font-weight: 700; font-size: .85rem; color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .text-page-body {
+      padding: 14px 16px; font-size: .87rem; line-height: 1.7;
+      white-space: pre-wrap; color: var(--text);
+    }
+
+    .empty-state {
+      text-align: center; padding: 40px; color: var(--text-muted);
+      font-size: .92rem;
+    }
+
+    /* ── Error ── */
+    #error-box {
+      display: none;
+      margin-top: 20px;
+      background: var(--red-light);
+      border: 1px solid #FECACA;
+      border-radius: 10px;
+      padding: 14px 20px;
+      color: var(--red);
+      font-weight: 500;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      header { padding: 16px 18px; }
+      main   { padding: 0 14px 60px; margin-top: 24px; }
+      #drop-zone { padding: 36px 18px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="38" height="38" viewBox="0 0 38 38" fill="none">
+    <rect width="38" height="38" rx="9" fill="white" fill-opacity=".15"/>
+    <path d="M11 9h10l6 6v14a2 2 0 01-2 2H11a2 2 0 01-2-2V11a2 2 0 012-2z" fill="white" fill-opacity=".9"/>
+    <path d="M21 9l6 6h-4a2 2 0 01-2-2V9z" fill="white" fill-opacity=".5"/>
+    <path d="M14 18h10M14 22h7" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="22" y="24" width="12" height="12" rx="6" fill="#16A34A"/>
+    <path d="M26 30l1.5 1.5L30 28" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div>
+    <h1>PDF to Excel Extractor</h1>
+    <p>Upload a PDF — extract tables, key-value pairs, and text into a styled spreadsheet</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- Drop Zone -->
+  <div id="drop-zone">
+    <div class="icon">📄</div>
+    <h2>Drop your PDF here</h2>
+    <p>or click to browse &nbsp;·&nbsp; Max 50 MB</p>
+    <input type="file" id="file-input" accept=".pdf" />
+  </div>
+
+  <!-- File Info -->
+  <div id="file-info" style="display:none">
+    <div>
+      <div class="file-name" id="fn-name"></div>
+      <div class="file-size" id="fn-size"></div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-outline" onclick="reset()">Change file</button>
+      <button class="btn btn-primary" id="extract-btn" onclick="startExtraction()">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M8 1v9M4 6l4 4 4-4M2 13h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        Extract Data
+      </button>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div id="error-box"></div>
+
+  <!-- Progress -->
+  <div id="progress-section">
+    <div style="font-weight:600;font-size:.95rem" id="progress-msg">Uploading…</div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+    <div class="progress-label" id="progress-sub"></div>
+  </div>
+
+  <!-- Results -->
+  <div id="results-section">
+    <div class="results-header">
+      <h2>Extraction Complete</h2>
+      <button class="btn btn-success" id="download-btn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M8 1v9M4 7l4 4 4-4M2 14h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        Download Excel
+      </button>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card"><div class="num" id="s-pages">0</div><div class="lbl">Pages</div></div>
+      <div class="stat-card"><div class="num" id="s-tables">0</div><div class="lbl">Tables</div></div>
+      <div class="stat-card"><div class="num" id="s-kvs">0</div><div class="lbl">Key-Value Pairs</div></div>
+      <div class="stat-card"><div class="num" id="s-words">0</div><div class="lbl">Words</div></div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('tables')">Tables</button>
+      <button class="tab" onclick="switchTab('kvs')">Key-Value Pairs</button>
+      <button class="tab" onclick="switchTab('text')">Full Text</button>
+      <button class="tab" onclick="switchTab('meta')">Metadata</button>
+    </div>
+
+    <!-- Tables Tab -->
+    <div class="tab-panel active" id="tab-tables">
+      <div id="tables-content"></div>
+    </div>
+
+    <!-- KV Tab -->
+    <div class="tab-panel" id="tab-kvs">
+      <div class="card">
+        <table class="data-table" id="kv-table">
+          <thead><tr><th>Key</th><th>Value</th></tr></thead>
+          <tbody id="kv-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Text Tab -->
+    <div class="tab-panel" id="tab-text">
+      <div id="text-content"></div>
+    </div>
+
+    <!-- Metadata Tab -->
+    <div class="tab-panel" id="tab-meta">
+      <div class="card">
+        <table class="data-table" id="meta-table">
+          <thead><tr><th>Property</th><th>Value</th></tr></thead>
+          <tbody id="meta-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  let currentToken = null;
+  const dropZone = document.getElementById("drop-zone");
+  const fileInput = document.getElementById("file-input");
+
+  // ── Drag & Drop ───────────────────────────────────────────────────────────
+  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      showError("Please select a PDF file.");
+      return;
+    }
+    document.getElementById("fn-name").textContent = file.name;
+    document.getElementById("fn-size").textContent = formatSize(file.size);
+    document.getElementById("file-info").style.display = "flex";
+    hideError();
+    document.getElementById("results-section").style.display = "none";
+    document.getElementById("progress-section").style.display = "none";
+    dropZone.style.display = "none";
+  }
+
+  function reset() {
+    currentToken = null;
+    fileInput.value = "";
+    document.getElementById("file-info").style.display = "none";
+    document.getElementById("results-section").style.display = "none";
+    document.getElementById("progress-section").style.display = "none";
+    dropZone.style.display = "block";
+    hideError();
+  }
+
+  async function startExtraction() {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    document.getElementById("extract-btn").disabled = true;
+    document.getElementById("progress-section").style.display = "block";
+    setProgress(10, "Uploading PDF…", "");
+    hideError();
+
+    const form = new FormData();
+    form.append("file", file);
+
+    try {
+      setProgress(30, "Processing PDF…", "Extracting text and tables…");
+      const resp = await fetch("/extract", { method: "POST", body: form });
+      const json = await resp.json();
+
+      if (!resp.ok || json.error) {
+        throw new Error(json.error || "Extraction failed");
+      }
+
+      setProgress(90, "Building Excel…", "Almost done…");
+      currentToken = json.token;
+      setTimeout(() => {
+        setProgress(100, "Done!", "");
+        setTimeout(() => renderResults(json.data), 400);
+      }, 300);
+
+    } catch (err) {
+      showError(err.message);
+      document.getElementById("progress-section").style.display = "none";
+      document.getElementById("extract-btn").disabled = false;
+    }
+  }
+
+  function setProgress(pct, msg, sub) {
+    document.getElementById("progress-bar").style.width = pct + "%";
+    document.getElementById("progress-msg").textContent = msg;
+    document.getElementById("progress-sub").textContent = sub;
+  }
+
+  function renderResults(data) {
+    document.getElementById("progress-section").style.display = "none";
+    document.getElementById("extract-btn").disabled = false;
+
+    // Stats
+    document.getElementById("s-pages").textContent = data.summary.total_pages;
+    document.getElementById("s-tables").textContent = data.summary.total_tables;
+    document.getElementById("s-kvs").textContent = data.summary.key_value_count;
+    document.getElementById("s-words").textContent = data.summary.total_words.toLocaleString();
+
+    // Tables
+    const tablesDiv = document.getElementById("tables-content");
+    if (data.tables.length === 0) {
+      tablesDiv.innerHTML = '<div class="empty-state">No tables detected in this PDF.</div>';
+    } else {
+      tablesDiv.innerHTML = data.tables.map((t, i) => {
+        const thead = t.rows[0] ? `<tr>${t.rows[0].map(c => `<th>${esc(c)}</th>`).join("")}</tr>` : "";
+        const tbody = t.rows.slice(1).map(r =>
+          `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`
+        ).join("");
+        return `
+          <div class="table-section">
+            <div class="table-label">Table ${i+1} &mdash; Page ${t.page} &nbsp;(${t.row_count} rows × ${t.col_count} cols)</div>
+            <div class="card" style="overflow-x:auto">
+              <table class="data-table">
+                <thead>${thead}</thead>
+                <tbody>${tbody}</tbody>
+              </table>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    // Key-Value
+    const kvBody = document.getElementById("kv-body");
+    if (data.key_value_pairs.length === 0) {
+      kvBody.innerHTML = `<tr><td colspan="2" style="text-align:center;color:#64748B;padding:32px">No key-value pairs detected.</td></tr>`;
+    } else {
+      kvBody.innerHTML = data.key_value_pairs.map(kv =>
+        `<tr><td><strong>${esc(kv.key)}</strong></td><td>${esc(kv.value)}</td></tr>`
+      ).join("");
+    }
+
+    // Text
+    const textDiv = document.getElementById("text-content");
+    const pagesWithText = data.pages.filter(p => p.text.trim());
+    if (pagesWithText.length === 0) {
+      textDiv.innerHTML = '<div class="empty-state">No text extracted from this PDF.</div>';
+    } else {
+      textDiv.innerHTML = pagesWithText.map(p =>
+        `<div class="text-page">
+          <div class="text-page-header">Page ${p.page}</div>
+          <div class="text-page-body">${esc(p.text.trim())}</div>
+        </div>`
+      ).join("");
+    }
+
+    // Metadata
+    const metaBody = document.getElementById("meta-body");
+    const metaEntries = Object.entries(data.metadata || {});
+    if (metaEntries.length === 0) {
+      metaBody.innerHTML = `<tr><td colspan="2" style="text-align:center;color:#64748B;padding:32px">No metadata found.</td></tr>`;
+    } else {
+      metaBody.innerHTML = metaEntries.map(([k, v]) =>
+        `<tr><td><strong>${esc(k)}</strong></td><td>${esc(v)}</td></tr>`
+      ).join("");
+    }
+
+    // Download button
+    document.getElementById("download-btn").onclick = () => {
+      window.location.href = `/download/${encodeURIComponent(currentToken)}`;
+    };
+
+    document.getElementById("results-section").style.display = "block";
+    switchTab("tables");
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll(".tab").forEach((t, i) => {
+      const names = ["tables", "kvs", "text", "meta"];
+      t.classList.toggle("active", names[i] === name);
+    });
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    document.getElementById("tab-" + name).classList.add("active");
+  }
+
+  function showError(msg) {
+    const box = document.getElementById("error-box");
+    box.textContent = "Error: " + msg;
+    box.style.display = "block";
+  }
+  function hideError() { document.getElementById("error-box").style.display = "none"; }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+</script>
+</body>
+</html>
